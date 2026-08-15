@@ -193,6 +193,14 @@
   .rekap-item:first-child{border-top:none;}
   .rekap-item .status-select{font-size:11px;padding:3px 8px 3px 16px;pointer-events:none;justify-self:start;}
   .rekap-item .rekap-num{font-size:12px;}
+
+  .category-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;}
+  .category-chip{display:inline-flex;align-items:center;gap:4px;background:var(--bg-elev-2);border:0.5px solid var(--border);border-radius:999px;padding:4px 4px 4px 12px;font-size:12px;}
+  .category-chip button{background:none;border:none;color:var(--text-faint);cursor:pointer;font-size:15px;line-height:1;padding:2px 6px;}
+  .category-chip button:hover{color:var(--danger);}
+  .category-add-row{display:flex;gap:8px;}
+  .category-add-row input{flex:1;}
+  .category-tag{display:inline-block;font-size:11px;color:var(--text-dim);background:var(--bg-elev-2);border:0.5px solid var(--border);border-radius:6px;padding:2px 7px;}
 </style>
 </head>
 <body>
@@ -277,6 +285,14 @@
     <div id="rekapBody"></div>
   </div>
 
+  <div class="section-toggle" style="cursor:default;margin-top:24px;">
+    <h3>Rekap per kategori</h3>
+  </div>
+  <div class="rekap-panel" id="rekapKategoriPanel">
+    <div class="rekap-head"><span>Kategori</span><span>Belanja</span><span>Fee</span><span>Total</span></div>
+    <div id="rekapKategoriBody"></div>
+  </div>
+
   </section>
 
   <section id="pageList" hidden>
@@ -317,6 +333,10 @@
         <div class="field-error" id="errBarang">Isi nama barang.</div>
       </div>
       <div class="field">
+        <label for="fKategori">Kategori</label>
+        <select id="fKategori"></select>
+      </div>
+      <div class="field">
         <label for="fToko">Toko / lokasi</label>
         <input type="text" id="fToko" placeholder="Opsional, isi kalau sudah tahu">
       </div>
@@ -355,6 +375,7 @@
           <th>Tanggal</th>
           <th>Pemesan</th>
           <th>Barang</th>
+          <th>Kategori</th>
           <th>Toko</th>
           <th class="num">Harga</th>
           <th class="num">Fee</th>
@@ -377,6 +398,15 @@
     <div class="field">
       <label for="fDefaultFee">Biaya jastip default per pcs ($)</label>
       <input type="number" id="fDefaultFee" min="0" step="0.01">
+    </div>
+
+    <div class="security-block">
+      <label>Kategori barang</label>
+      <div class="category-chips" id="categoryChips"></div>
+      <div class="category-add-row">
+        <input type="text" id="newCategoryInput" placeholder="Nama kategori baru">
+        <button class="btn btn-sm" id="addCategoryBtn" type="button">Tambah</button>
+      </div>
     </div>
 
     <div class="security-block" id="securityBlock" hidden>
@@ -433,23 +463,24 @@ if (!DEMO_MODE) {
 
 // ---- State -----------------------------------------------------------------
 let items = [];
-let settings = { defaultFee: 5 };
+let settings = { defaultFee: 5, categories: ['Fashion & Lifestyle', 'Food (pcs)', 'Food (paket)'] };
 let filterStatus = 'semua';
 let searchQuery = '';
 let sortBy = 'tanggal';
 let editingId = null;
 let currentPage = 'dashboard';
 let expandedPemesan = {};
+let expandedKategori = {};
 
 const STATUS_LABEL = { belum: 'Belum dibeli', sudah: 'Sudah dibeli', kosong: 'Kosong' };
 
 // ---- Data layer (Firestore, or in-memory demo fallback) -------------------
 function seedDemoData(){
   items = [
-    {id:'demo1', tanggal:'2026-08-14', namaPemesan:'Rina', namaBarang:'Sepatu lari', lokasiToko:'Toko A, Bandung', hargaBarang:42, biayaJastip:5, qty:1, status:'sudah'},
-    {id:'demo2', tanggal:'2026-08-14', namaPemesan:'Dimas', namaBarang:'Parfum 50ml', lokasiToko:'Toko B, Bandung', hargaBarang:65, biayaJastip:5, qty:1, status:'belum'},
-    {id:'demo3', tanggal:'2026-08-15', namaPemesan:'Sinta', namaBarang:'Tas selempang', lokasiToko:'Toko A, Bandung', hargaBarang:0, biayaJastip:0, qty:1, status:'kosong'},
-    {id:'demo4', tanggal:'2026-08-15', namaPemesan:'Rina', namaBarang:'Kaos polos', lokasiToko:'Toko C, Bandung', hargaBarang:15.5, biayaJastip:5, qty:1, status:'belum'}
+    {id:'demo1', tanggal:'2026-08-14', namaPemesan:'Rina', namaBarang:'Sepatu lari', kategori:'Fashion & Lifestyle', lokasiToko:'Toko A, Bandung', hargaBarang:42, biayaJastip:5, qty:1, status:'sudah'},
+    {id:'demo2', tanggal:'2026-08-14', namaPemesan:'Dimas', namaBarang:'Parfum 50ml', kategori:'Fashion & Lifestyle', lokasiToko:'Toko B, Bandung', hargaBarang:65, biayaJastip:5, qty:1, status:'belum'},
+    {id:'demo3', tanggal:'2026-08-15', namaPemesan:'Sinta', namaBarang:'Tas selempang', kategori:'Fashion & Lifestyle', lokasiToko:'Toko A, Bandung', hargaBarang:0, biayaJastip:0, qty:1, status:'kosong'},
+    {id:'demo4', tanggal:'2026-08-15', namaPemesan:'Rina', namaBarang:'Kaos polos', kategori:'Fashion & Lifestyle', lokasiToko:'Toko C, Bandung', hargaBarang:15.5, biayaJastip:5, qty:1, status:'belum'}
   ];
 }
 
@@ -580,6 +611,7 @@ function render(){
   renderCards();
   renderTable();
   renderRekap();
+  renderRekapKategori();
 }
 
 function renderCards(){
@@ -599,7 +631,7 @@ function renderTable(){
   const tbody = document.getElementById('tableBody');
   const list = getFilteredItems();
   if (list.length === 0){
-    tbody.innerHTML = '<tr class="empty-row"><td colspan="9">Belum ada item yang cocok. Tambah item baru atau ubah filter.</td></tr>';
+    tbody.innerHTML = '<tr class="empty-row"><td colspan="10">Belum ada item yang cocok. Tambah item baru atau ubah filter.</td></tr>';
     return;
   }
   tbody.innerHTML = list.map(function(item){
@@ -609,6 +641,7 @@ function renderTable(){
       '<td class="muted">' + escapeHtml(item.tanggal || '-') + '</td>' +
       '<td>' + escapeHtml(item.namaPemesan || '-') + '</td>' +
       '<td>' + escapeHtml(item.namaBarang || '-') + '</td>' +
+      '<td>' + (item.kategori ? '<span class="category-tag">' + escapeHtml(item.kategori) + '</span>' : '<span class="muted">-</span>') + '</td>' +
       '<td class="muted">' + escapeHtml(item.lokasiToko || 'Belum ditentukan') + '</td>' +
       '<td class="num">' + (hasPrice ? fmtMoney(Number(item.hargaBarang)||0) : '-') + '</td>' +
       '<td class="num muted">' + (item.status === 'kosong' ? '-' : fmtMoney(Number(item.biayaJastip)||0)) + '</td>' +
@@ -652,7 +685,7 @@ function renderRekap(){
     const detail = g.items.map(function(item){
       const hasPrice = item.status !== 'kosong' && Number(item.hargaBarang) > 0;
       return '<div class="rekap-item">' +
-        '<span>' + escapeHtml(item.namaBarang || '-') + '</span>' +
+        '<span>' + (item.kategori ? '<span class="category-tag">' + escapeHtml(item.kategori) + '</span> ' : '') + escapeHtml(item.namaBarang || '-') + '</span>' +
         '<span class="muted">' + escapeHtml(item.lokasiToko || 'Belum ditentukan') + '</span>' +
         '<span class="status-select status-' + item.status + '">' + STATUS_LABEL[item.status] + '</span>' +
         '<span class="rekap-num">' + (hasPrice ? fmtMoney(itemTotal(item)) : '-') + '</span>' +
@@ -672,6 +705,50 @@ function renderRekap(){
   }).join('');
 }
 
+function renderRekapKategori(){
+  const groups = {};
+  items.forEach(function(item){
+    const kat = item.kategori || 'Belum dikategorikan';
+    if (!groups[kat]) groups[kat] = { belanja:0, fee:0, count:0, items:[] };
+    groups[kat].belanja += itemBelanja(item);
+    groups[kat].fee += itemFee(item);
+    groups[kat].count += 1;
+    groups[kat].items.push(item);
+  });
+  const kats = Object.keys(groups).sort(function(a,b){
+    return (groups[b].belanja + groups[b].fee) - (groups[a].belanja + groups[a].fee);
+  });
+  const body = document.getElementById('rekapKategoriBody');
+  if (kats.length === 0){
+    body.innerHTML = '<div class="rekap-row"><span class="rekap-name muted">Belum ada data.</span></div>';
+    return;
+  }
+  body.innerHTML = kats.map(function(kat){
+    const g = groups[kat];
+    const isOpen = !!expandedKategori[kat];
+    const detail = g.items.map(function(item){
+      const hasPrice = item.status !== 'kosong' && Number(item.hargaBarang) > 0;
+      return '<div class="rekap-item">' +
+        '<span>' + escapeHtml(item.namaBarang || '-') + '</span>' +
+        '<span class="muted">' + escapeHtml(item.namaPemesan || '-') + '</span>' +
+        '<span class="status-select status-' + item.status + '">' + STATUS_LABEL[item.status] + '</span>' +
+        '<span class="rekap-num">' + (hasPrice ? fmtMoney(itemTotal(item)) : '-') + '</span>' +
+      '</div>';
+    }).join('');
+    return '<div class="rekap-group">' +
+      '<div class="rekap-row rekap-row-clickable" data-toggle-kategori="' + escapeHtml(kat) + '">' +
+        '<div><span class="chevron' + (isOpen ? ' open' : '') + '">&#9656;</span>' +
+          '<span class="rekap-name">' + escapeHtml(kat) + '</span>' +
+          '<div class="rekap-sub">' + g.count + ' item</div></div>' +
+        '<div class="rekap-num">' + fmtMoney(g.belanja) + '</div>' +
+        '<div class="rekap-num">' + fmtMoney(g.fee) + '</div>' +
+        '<div class="rekap-num total">' + fmtMoney(g.belanja + g.fee) + '</div>' +
+      '</div>' +
+      (isOpen ? '<div class="rekap-detail">' + detail + '</div>' : '') +
+    '</div>';
+  }).join('');
+}
+
 function escapeHtml(str){
   return String(str).replace(/[&<>"']/g, function(c){
     return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
@@ -679,12 +756,28 @@ function escapeHtml(str){
 }
 
 // ---- Form handling --------------------------------------------------------
+function populateKategoriSelect(selected){
+  const sel = document.getElementById('fKategori');
+  const cats = settings.categories || [];
+  if (cats.length === 0){
+    sel.innerHTML = '<option value="">Belum ada kategori — tambah di Pengaturan</option>';
+    return;
+  }
+  sel.innerHTML = cats.map(function(c){
+    return '<option value="' + escapeHtml(c) + '"' + (c === selected ? ' selected' : '') + '>' + escapeHtml(c) + '</option>';
+  }).join('');
+  if (selected && cats.indexOf(selected) === -1){
+    sel.insertAdjacentHTML('afterbegin', '<option value="' + escapeHtml(selected) + '" selected>' + escapeHtml(selected) + ' (dihapus dari daftar)</option>');
+  }
+}
+
 function openAddForm(){
   editingId = null;
   document.getElementById('formTitle').textContent = 'Tambah item';
   document.getElementById('fTanggal').value = new Date().toISOString().slice(0,10);
   document.getElementById('fPemesan').value = '';
   document.getElementById('fBarang').value = '';
+  populateKategoriSelect((settings.categories || [])[0] || '');
   document.getElementById('fToko').value = '';
   document.getElementById('fQty').value = 1;
   document.getElementById('fHarga').value = '';
@@ -702,6 +795,7 @@ function openEditForm(id){
   document.getElementById('fTanggal').value = item.tanggal || '';
   document.getElementById('fPemesan').value = item.namaPemesan || '';
   document.getElementById('fBarang').value = item.namaBarang || '';
+  populateKategoriSelect(item.kategori || '');
   document.getElementById('fToko').value = item.lokasiToko || '';
   document.getElementById('fQty').value = item.qty || 1;
   document.getElementById('fHarga').value = item.hargaBarang || '';
@@ -746,6 +840,7 @@ function submitForm(){
     tanggal: document.getElementById('fTanggal').value,
     namaPemesan: document.getElementById('fPemesan').value.trim(),
     namaBarang: document.getElementById('fBarang').value.trim(),
+    kategori: document.getElementById('fKategori').value,
     lokasiToko: document.getElementById('fToko').value.trim(),
     qty: Number(document.getElementById('fQty').value) || 1,
     hargaBarang: Number(document.getElementById('fHarga').value) || 0,
@@ -823,13 +918,60 @@ document.getElementById('rekapBody').addEventListener('click', function(e){
   renderRekap();
 });
 
+document.getElementById('rekapKategoriBody').addEventListener('click', function(e){
+  const row = e.target.closest('[data-toggle-kategori]');
+  if (!row) return;
+  const kat = row.dataset.toggleKategori;
+  expandedKategori[kat] = !expandedKategori[kat];
+  renderRekapKategori();
+});
+
 document.getElementById('sortSelect').addEventListener('change', function(e){
   sortBy = e.target.value;
   renderTable();
 });
 
+function renderCategoryChips(){
+  const wrap = document.getElementById('categoryChips');
+  const cats = settings.categories || [];
+  if (cats.length === 0){
+    wrap.innerHTML = '<span class="rekap-sub">Belum ada kategori.</span>';
+    return;
+  }
+  wrap.innerHTML = cats.map(function(c){
+    return '<span class="category-chip">' + escapeHtml(c) +
+      '<button type="button" data-remove-category="' + escapeHtml(c) + '" title="Hapus kategori">&times;</button></span>';
+  }).join('');
+}
+
+document.getElementById('categoryChips').addEventListener('click', function(e){
+  const btn = e.target.closest('[data-remove-category]');
+  if (!btn) return;
+  const cat = btn.dataset.removeCategory;
+  if (!confirm('Hapus kategori "' + cat + '"? Item yang sudah pakai kategori ini gak akan berubah, cuma gak muncul lagi sebagai pilihan baru.')) return;
+  settings.categories = (settings.categories || []).filter(function(c){ return c !== cat; });
+  saveSettingsData({ categories: settings.categories });
+  renderCategoryChips();
+});
+
+document.getElementById('addCategoryBtn').addEventListener('click', function(){
+  const input = document.getElementById('newCategoryInput');
+  const val = input.value.trim();
+  if (!val) return;
+  const cats = settings.categories || [];
+  if (cats.some(function(c){ return c.toLowerCase() === val.toLowerCase(); })){
+    input.value = '';
+    return;
+  }
+  settings.categories = cats.concat([val]);
+  saveSettingsData({ categories: settings.categories });
+  input.value = '';
+  renderCategoryChips();
+});
+
 document.getElementById('settingsBtn').addEventListener('click', function(){
   document.getElementById('fDefaultFee').value = settings.defaultFee;
+  renderCategoryChips();
   document.getElementById('settingsModal').hidden = false;
   document.getElementById('settingsBackdrop').classList.add('open');
 });
