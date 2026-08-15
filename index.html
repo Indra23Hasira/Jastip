@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Jastip Tracker</title>
+<meta name="color-scheme" content="dark">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
+<style>
+  :root{
+    --bg:#0B0E13;
+    --bg-elev:#12161F;
+    --bg-elev-2:#171C27;
+    --border:#232938;
+    --border-soft:#1B212E;
+    --text:#E7EAF1;
+    --text-dim:#8A93A8;
+    --text-faint:#5B6478;
+    --accent:#2FD9A8;
+    --accent-dim:rgba(47,217,168,0.12);
+    --warn:#F5A93F;
+    --warn-dim:rgba(245,169,63,0.12);
+    --danger:#F0625A;
+    --danger-dim:rgba(240,98,90,0.12);
+    --mono:'JetBrains Mono',monospace;
+    --sans:'Inter',-apple-system,BlinkMacSystemFont,sans-serif;
+    --radius:10px;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:var(--sans);
+    font-size:14px;
+    line-height:1.5;
+    min-height:100vh;
+  }
+  .app{max-width:1080px;margin:0 auto;padding:28px 20px 80px;}
+  .topbar{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:24px;flex-wrap:wrap;}
+  .brand{font-family:var(--mono);font-size:13px;letter-spacing:0.14em;text-transform:uppercase;color:var(--text-faint);margin:0 0 4px;}
+  .title{font-size:22px;font-weight:600;margin:0;}
+  .subtitle{color:var(--text-dim);font-size:13px;margin:4px 0 0;}
+  .topbar-actions{display:flex;gap:8px;align-items:center;}
+  .badge-demo{font-family:var(--mono);font-size:11px;letter-spacing:0.06em;text-transform:uppercase;color:var(--warn);background:var(--warn-dim);border:0.5px solid var(--warn);padding:5px 10px;border-radius:999px;}
+
+  button{font-family:var(--sans);cursor:pointer;}
+  .btn{
+    background:var(--bg-elev-2);
+    color:var(--text);
+    border:0.5px solid var(--border);
+    border-radius:var(--radius);
+    padding:9px 14px;
+    font-size:13px;
+    font-weight:500;
+    transition:background 0.15s, border-color 0.15s;
+  }
+  .btn:hover{background:#1D2331;border-color:var(--border);}
+  .btn-primary{background:var(--accent);color:#04231A;border-color:var(--accent);}
+  .btn-primary:hover{background:#3EE5B5;}
+  .btn-ghost{background:transparent;border-color:transparent;color:var(--text-dim);padding:6px 10px;}
+  .btn-ghost:hover{color:var(--text);background:var(--bg-elev-2);}
+  .btn-danger-ghost{background:transparent;border-color:transparent;color:var(--text-dim);padding:6px 10px;}
+  .btn-danger-ghost:hover{color:var(--danger);background:var(--danger-dim);}
+  .btn-sm{padding:6px 10px;font-size:12px;}
+
+  .demo-banner{
+    background:var(--bg-elev);border:0.5px solid var(--border);border-left:2px solid var(--warn);
+    border-radius:var(--radius);padding:12px 16px;margin-bottom:20px;font-size:13px;color:var(--text-dim);
+  }
+  .demo-banner b{color:var(--text);}
+  .demo-banner code{font-family:var(--mono);background:var(--bg-elev-2);padding:1px 6px;border-radius:4px;color:var(--accent);font-size:12px;}
+
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:20px;}
+  .card{background:var(--bg-elev);border:0.5px solid var(--border);border-radius:var(--radius);padding:16px;}
+  .card-label{font-size:12px;color:var(--text-dim);margin:0 0 6px;}
+  .card-value{font-family:var(--mono);font-size:22px;font-weight:600;margin:0;font-variant-numeric:tabular-nums;}
+  .card-value.accent{color:var(--accent);}
+  .card-value.warn{color:var(--warn);}
+
+  .toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap;}
+  .tabs{display:flex;gap:4px;background:var(--bg-elev);border:0.5px solid var(--border);border-radius:var(--radius);padding:3px;}
+  .tab{border:none;background:transparent;color:var(--text-dim);font-size:12px;font-weight:500;padding:6px 12px;border-radius:7px;}
+  .tab.active{background:var(--bg-elev-2);color:var(--text);}
+  .toolbar-right{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+  input[type=text],input[type=search],input[type=date],input[type=number]{
+    background:var(--bg-elev);border:0.5px solid var(--border);border-radius:var(--radius);
+    color:var(--text);padding:8px 10px;font-size:13px;font-family:var(--sans);
+  }
+  input:focus,select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);}
+  .search-input{width:200px;}
+
+  .form-panel{background:var(--bg-elev);border:0.5px solid var(--border);border-radius:var(--radius);padding:18px;margin-bottom:18px;}
+  .form-panel h3{margin:0 0 14px;font-size:14px;font-weight:600;}
+  .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;}
+  .field label{display:block;font-size:12px;color:var(--text-dim);margin-bottom:5px;}
+  .field input,.field select{width:100%;}
+  .field-error{color:var(--danger);font-size:12px;margin-top:4px;display:none;}
+  .field-error.show{display:block;}
+  .form-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;}
+
+  .table-wrap{background:var(--bg-elev);border:0.5px solid var(--border);border-radius:var(--radius);overflow-x:auto;}
+  table{width:100%;border-collapse:collapse;font-size:13px;min-width:760px;}
+  thead th{text-align:left;padding:11px 14px;color:var(--text-dim);font-weight:500;font-size:12px;border-bottom:0.5px solid var(--border);white-space:nowrap;}
+  tbody td{padding:11px 14px;border-bottom:0.5px solid var(--border-soft);vertical-align:middle;}
+  tbody tr:last-child td{border-bottom:none;}
+  tbody tr:hover{background:rgba(255,255,255,0.02);}
+  td.num,th.num{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums;}
+  td.muted{color:var(--text-dim);}
+  .empty-row td{text-align:center;color:var(--text-faint);padding:32px 14px;}
+
+  .status-select{
+    font-family:var(--sans);font-size:12px;font-weight:500;border-radius:999px;padding:5px 10px 5px 20px;
+    border:0.5px solid transparent;appearance:none;-webkit-appearance:none;position:relative;
+    background-repeat:no-repeat;background-position:8px center;background-size:6px 6px;
+  }
+  .status-belum{background-color:var(--warn-dim);color:var(--warn);background-image:radial-gradient(circle,var(--warn) 100%,transparent 100%);}
+  .status-sudah{background-color:var(--accent-dim);color:var(--accent);background-image:radial-gradient(circle,var(--accent) 100%,transparent 100%);}
+  .status-kosong{background-color:var(--danger-dim);color:var(--danger);background-image:radial-gradient(circle,var(--danger) 100%,transparent 100%);}
+  .status-select option{background:var(--bg-elev-2);color:var(--text);}
+
+  .row-actions{display:flex;gap:2px;white-space:nowrap;}
+
+  .section-toggle{display:flex;align-items:center;gap:8px;margin:28px 0 12px;cursor:pointer;user-select:none;}
+  .section-toggle h3{margin:0;font-size:14px;font-weight:600;}
+  .section-toggle .chevron{color:var(--text-dim);font-size:11px;transition:transform 0.15s;}
+  .section-toggle .chevron.open{transform:rotate(90deg);}
+
+  .rekap-panel{background:var(--bg-elev);border:0.5px solid var(--border);border-radius:var(--radius);overflow:hidden;}
+  .rekap-row{display:grid;grid-template-columns:1fr auto auto auto;gap:16px;padding:12px 16px;border-bottom:0.5px solid var(--border-soft);align-items:center;}
+  .rekap-row:last-child{border-bottom:none;}
+  .rekap-name{font-weight:500;}
+  .rekap-sub{font-size:11px;color:var(--text-dim);}
+  .rekap-num{font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:right;font-size:13px;}
+  .rekap-num.total{color:var(--accent);font-weight:600;}
+  .rekap-head{display:grid;grid-template-columns:1fr auto auto auto;gap:16px;padding:9px 16px;border-bottom:0.5px solid var(--border);font-size:11px;color:var(--text-dim);}
+  .rekap-head span{text-align:right;}
+  .rekap-head span:first-child{text-align:left;}
+
+  .modal-backdrop{position:static;min-height:0;}
+  .modal-backdrop.open{position:fixed;inset:0;background:rgba(0,0,0,0.5);display:flex;align-items:center;justify-content:center;min-height:100vh;z-index:10;}
+  .modal{background:var(--bg-elev);border:0.5px solid var(--border);border-radius:12px;padding:20px;width:320px;}
+  .modal h3{margin:0 0 14px;font-size:14px;font-weight:600;}
+  .modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px;}
+
+  @media (max-width:640px){
+    .toolbar{flex-direction:column;align-items:stretch;}
+    .toolbar-right{justify-content:space-between;}
+    .search-input{width:100%;}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="topbar">
+    <div>
+      <p class="brand">Jastip // Ledger</p>
+      <h1 class="title">Jastip tracker</h1>
+      <p class="subtitle">Pencatatan pesanan, status belanja, dan tagihan jastip</p>
+    </div>
+    <div class="topbar-actions">
+      <span id="demoBadge" class="badge-demo" hidden>Mode demo</span>
+      <button class="btn" id="settingsBtn">Pengaturan</button>
+      <button class="btn btn-primary" id="addBtn">+ Tambah item</button>
+    </div>
+  </div>
+
+  <div id="demoBanner" class="demo-banner" hidden>
+    Belum terhubung ke Firebase — data di bawah cuma contoh dan <b>tidak tersimpan</b> saat halaman di-refresh.
+    Buka file ini, isi objek <code>firebaseConfig</code> di bagian bawah <code>&lt;script&gt;</code> dengan kredensial project Firebase kamu, lalu deploy ulang untuk mengaktifkan penyimpanan permanen.
+  </div>
+
+  <section class="cards">
+    <div class="card">
+      <p class="card-label">Total belanja</p>
+      <p class="card-value" id="cardBelanja">$0.00</p>
+    </div>
+    <div class="card">
+      <p class="card-label">Total biaya jastip</p>
+      <p class="card-value accent" id="cardFee">$0.00</p>
+    </div>
+    <div class="card">
+      <p class="card-label">Total tagihan</p>
+      <p class="card-value" id="cardTagihan">$0.00</p>
+    </div>
+    <div class="card">
+      <p class="card-label">Item belum dibeli</p>
+      <p class="card-value warn" id="cardBelum">0</p>
+    </div>
+  </section>
+
+  <div class="toolbar">
+    <div class="tabs" id="filterTabs">
+      <button class="tab active" data-filter="semua">Semua</button>
+      <button class="tab" data-filter="belum">Belum dibeli</button>
+      <button class="tab" data-filter="sudah">Sudah dibeli</button>
+      <button class="tab" data-filter="kosong">Kosong</button>
+    </div>
+    <div class="toolbar-right">
+      <input type="search" class="search-input" id="searchInput" placeholder="Cari pemesan atau barang...">
+    </div>
+  </div>
+
+  <section class="form-panel" id="formPanel" hidden>
+    <h3 id="formTitle">Tambah item</h3>
+    <div class="form-grid">
+      <div class="field">
+        <label for="fTanggal">Tanggal</label>
+        <input type="date" id="fTanggal">
+        <div class="field-error" id="errTanggal">Isi tanggal.</div>
+      </div>
+      <div class="field">
+        <label for="fPemesan">Nama pemesan</label>
+        <input type="text" id="fPemesan" placeholder="Rina">
+        <div class="field-error" id="errPemesan">Isi nama pemesan.</div>
+      </div>
+      <div class="field">
+        <label for="fBarang">Nama barang</label>
+        <input type="text" id="fBarang" placeholder="Sepatu lari">
+        <div class="field-error" id="errBarang">Isi nama barang.</div>
+      </div>
+      <div class="field">
+        <label for="fToko">Toko / lokasi</label>
+        <input type="text" id="fToko" placeholder="Toko A, Bandung">
+      </div>
+      <div class="field">
+        <label for="fQty">Qty</label>
+        <input type="number" id="fQty" min="1" step="1" value="1">
+      </div>
+      <div class="field">
+        <label for="fHarga">Harga barang ($)</label>
+        <input type="number" id="fHarga" min="0" step="0.01" placeholder="0.00">
+        <div class="field-error" id="errHarga">Isi harga (boleh 0 kalau status kosong).</div>
+      </div>
+      <div class="field">
+        <label for="fFee">Biaya jastip / pcs ($)</label>
+        <input type="number" id="fFee" min="0" step="0.01">
+      </div>
+      <div class="field">
+        <label for="fStatus">Status</label>
+        <select id="fStatus">
+          <option value="belum">Belum dibeli</option>
+          <option value="sudah">Sudah dibeli</option>
+          <option value="kosong">Kosong</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn" id="cancelFormBtn">Batal</button>
+      <button class="btn btn-primary" id="saveFormBtn">Simpan</button>
+    </div>
+  </section>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Tanggal</th>
+          <th>Pemesan</th>
+          <th>Barang</th>
+          <th>Toko</th>
+          <th class="num">Harga</th>
+          <th class="num">Fee</th>
+          <th class="num">Total</th>
+          <th>Status</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="tableBody"></tbody>
+    </table>
+  </div>
+
+  <div class="section-toggle" id="rekapToggle">
+    <span class="chevron" id="rekapChevron">&#9656;</span>
+    <h3>Rekap per pemesan</h3>
+  </div>
+  <div class="rekap-panel" id="rekapPanel" hidden>
+    <div class="rekap-head"><span>Pemesan</span><span>Belanja</span><span>Fee</span><span>Total</span></div>
+    <div id="rekapBody"></div>
+  </div>
+
+</div>
+
+<div class="modal-backdrop" id="settingsBackdrop">
+  <div class="modal" id="settingsModal" hidden>
+    <h3>Pengaturan</h3>
+    <div class="field">
+      <label for="fDefaultFee">Biaya jastip default per pcs ($)</label>
+      <input type="number" id="fDefaultFee" min="0" step="0.01">
+    </div>
+    <div class="modal-actions">
+      <button class="btn" id="closeSettingsBtn">Batal</button>
+      <button class="btn btn-primary" id="saveSettingsBtn">Simpan</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ---- Firebase config -----------------------------------------------------
+// Ganti nilai di bawah dengan kredensial project Firebase kamu (pola sama
+// seperti aset-indra / management-trading: satu project Firebase per app).
+// Selama masih "YOUR_...", app jalan di mode demo (data di memori, tidak tersimpan).
+const firebaseConfig = {
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_PROJECT.firebaseapp.com",
+  projectId: "YOUR_PROJECT",
+  storageBucket: "YOUR_PROJECT.appspot.com",
+  messagingSenderId: "YOUR_SENDER_ID",
+  appId: "YOUR_APP_ID"
+};
+
+const DEMO_MODE = !firebaseConfig.apiKey || firebaseConfig.apiKey.indexOf('YOUR_') === 0;
+
+let db = null;
+if (!DEMO_MODE) {
+  firebase.initializeApp(firebaseConfig);
+  db = firebase.firestore();
+}
+
+// ---- State -----------------------------------------------------------------
+let items = [];
+let settings = { defaultFee: 5 };
+let filterStatus = 'semua';
+let searchQuery = '';
+let editingId = null;
+
+const STATUS_LABEL = { belum: 'Belum dibeli', sudah: 'Sudah dibeli', kosong: 'Kosong' };
+
+// ---- Data layer (Firestore, or in-memory demo fallback) -------------------
+function seedDemoData(){
+  items = [
+    {id:'demo1', tanggal:'2026-08-14', namaPemesan:'Rina', namaBarang:'Sepatu lari', lokasiToko:'Toko A, Bandung', hargaBarang:42, biayaJastip:5, qty:1, status:'sudah'},
+    {id:'demo2', tanggal:'2026-08-14', namaPemesan:'Dimas', namaBarang:'Parfum 50ml', lokasiToko:'Toko B, Bandung', hargaBarang:65, biayaJastip:5, qty:1, status:'belum'},
+    {id:'demo3', tanggal:'2026-08-15', namaPemesan:'Sinta', namaBarang:'Tas selempang', lokasiToko:'Toko A, Bandung', hargaBarang:0, biayaJastip:0, qty:1, status:'kosong'},
+    {id:'demo4', tanggal:'2026-08-15', namaPemesan:'Rina', namaBarang:'Kaos polos', lokasiToko:'Toko C, Bandung', hargaBarang:15.5, biayaJastip:5, qty:1, status:'belum'}
+  ];
+}
+
+function initData(){
+  if (DEMO_MODE) {
+    document.getElementById('demoBanner').hidden = false;
+    document.getElementById('demoBadge').hidden = false;
+    seedDemoData();
+    render();
+    return;
+  }
+  db.collection('jastip_items').orderBy('tanggal','desc').onSnapshot(function(snap){
+    items = snap.docs.map(function(d){ return Object.assign({id:d.id}, d.data()); });
+    render();
+  }, function(err){ console.error('Gagal memuat data:', err); });
+
+  db.collection('jastip_settings').doc('default').onSnapshot(function(doc){
+    if (doc.exists) settings = Object.assign({}, settings, doc.data());
+    render();
+  });
+}
+
+function addItemData(data){
+  if (DEMO_MODE){
+    items.unshift(Object.assign({id:'demo'+Date.now()}, data));
+    render();
+    return;
+  }
+  db.collection('jastip_items').add(Object.assign({}, data, {createdAt: firebase.firestore.FieldValue.serverTimestamp()}));
+}
+
+function updateItemData(id, changes){
+  if (DEMO_MODE){
+    const idx = items.findIndex(function(i){ return i.id === id; });
+    if (idx > -1) items[idx] = Object.assign({}, items[idx], changes);
+    render();
+    return;
+  }
+  db.collection('jastip_items').doc(id).update(changes);
+}
+
+function deleteItemData(id){
+  if (DEMO_MODE){
+    items = items.filter(function(i){ return i.id !== id; });
+    render();
+    return;
+  }
+  db.collection('jastip_items').doc(id).delete();
+}
+
+function saveSettingsData(newSettings){
+  settings = Object.assign({}, settings, newSettings);
+  if (!DEMO_MODE){
+    db.collection('jastip_settings').doc('default').set(settings, {merge:true});
+  }
+  render();
+}
+
+// ---- Helpers ----------------------------------------------------------------
+function fmtMoney(n){
+  const v = isFinite(n) ? n : 0;
+  return '$' + v.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2});
+}
+function itemTotal(item){
+  const qty = Number(item.qty) || 1;
+  const harga = Number(item.hargaBarang) || 0;
+  const fee = Number(item.biayaJastip) || 0;
+  return item.status === 'kosong' ? 0 : qty * (harga + fee);
+}
+function itemBelanja(item){
+  if (item.status === 'kosong') return 0;
+  return (Number(item.qty)||1) * (Number(item.hargaBarang)||0);
+}
+function itemFee(item){
+  if (item.status === 'kosong') return 0;
+  return (Number(item.qty)||1) * (Number(item.biayaJastip)||0);
+}
+
+// ---- Render -------------------------------------------------------------
+function getFilteredItems(){
+  return items.filter(function(item){
+    if (filterStatus !== 'semua' && item.status !== filterStatus) return false;
+    if (searchQuery){
+      const q = searchQuery.toLowerCase();
+      const hay = (item.namaPemesan + ' ' + item.namaBarang).toLowerCase();
+      if (hay.indexOf(q) === -1) return false;
+    }
+    return true;
+  });
+}
+
+function render(){
+  renderCards();
+  renderTable();
+  renderRekap();
+}
+
+function renderCards(){
+  let totalBelanja = 0, totalFee = 0, belumCount = 0;
+  items.forEach(function(item){
+    totalBelanja += itemBelanja(item);
+    totalFee += itemFee(item);
+    if (item.status === 'belum') belumCount++;
+  });
+  document.getElementById('cardBelanja').textContent = fmtMoney(totalBelanja);
+  document.getElementById('cardFee').textContent = fmtMoney(totalFee);
+  document.getElementById('cardTagihan').textContent = fmtMoney(totalBelanja + totalFee);
+  document.getElementById('cardBelum').textContent = belumCount;
+}
+
+function renderTable(){
+  const tbody = document.getElementById('tableBody');
+  const list = getFilteredItems();
+  if (list.length === 0){
+    tbody.innerHTML = '<tr class="empty-row"><td colspan="9">Belum ada item yang cocok. Tambah item baru atau ubah filter.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = list.map(function(item){
+    const total = itemTotal(item);
+    return '<tr>' +
+      '<td class="muted">' + escapeHtml(item.tanggal || '-') + '</td>' +
+      '<td>' + escapeHtml(item.namaPemesan || '-') + '</td>' +
+      '<td>' + escapeHtml(item.namaBarang || '-') + '</td>' +
+      '<td class="muted">' + escapeHtml(item.lokasiToko || '-') + '</td>' +
+      '<td class="num">' + (item.status === 'kosong' ? '-' : fmtMoney(Number(item.hargaBarang)||0)) + '</td>' +
+      '<td class="num muted">' + (item.status === 'kosong' ? '-' : fmtMoney(Number(item.biayaJastip)||0)) + '</td>' +
+      '<td class="num">' + (item.status === 'kosong' ? '-' : fmtMoney(total)) + '</td>' +
+      '<td>' +
+        '<select class="status-select status-' + item.status + '" data-id="' + item.id + '">' +
+          Object.keys(STATUS_LABEL).map(function(key){
+            return '<option value="' + key + '"' + (key === item.status ? ' selected' : '') + '>' + STATUS_LABEL[key] + '</option>';
+          }).join('') +
+        '</select>' +
+      '</td>' +
+      '<td><div class="row-actions">' +
+        '<button class="btn btn-ghost btn-sm" data-edit="' + item.id + '">Edit</button>' +
+        '<button class="btn btn-danger-ghost btn-sm" data-delete="' + item.id + '">Hapus</button>' +
+      '</div></td>' +
+    '</tr>';
+  }).join('');
+}
+
+function renderRekap(){
+  const groups = {};
+  items.forEach(function(item){
+    const name = item.namaPemesan || '(tanpa nama)';
+    if (!groups[name]) groups[name] = { belanja:0, fee:0, count:0 };
+    groups[name].belanja += itemBelanja(item);
+    groups[name].fee += itemFee(item);
+    groups[name].count += 1;
+  });
+  const names = Object.keys(groups).sort(function(a,b){
+    return (groups[b].belanja + groups[b].fee) - (groups[a].belanja + groups[a].fee);
+  });
+  const rekapBody = document.getElementById('rekapBody');
+  if (names.length === 0){
+    rekapBody.innerHTML = '<div class="rekap-row"><span class="rekap-name muted">Belum ada data.</span></div>';
+    return;
+  }
+  rekapBody.innerHTML = names.map(function(name){
+    const g = groups[name];
+    return '<div class="rekap-row">' +
+      '<div><div class="rekap-name">' + escapeHtml(name) + '</div><div class="rekap-sub">' + g.count + ' item</div></div>' +
+      '<div class="rekap-num">' + fmtMoney(g.belanja) + '</div>' +
+      '<div class="rekap-num">' + fmtMoney(g.fee) + '</div>' +
+      '<div class="rekap-num total">' + fmtMoney(g.belanja + g.fee) + '</div>' +
+    '</div>';
+  }).join('');
+}
+
+function escapeHtml(str){
+  return String(str).replace(/[&<>"']/g, function(c){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+
+// ---- Form handling --------------------------------------------------------
+function openAddForm(){
+  editingId = null;
+  document.getElementById('formTitle').textContent = 'Tambah item';
+  document.getElementById('fTanggal').value = new Date().toISOString().slice(0,10);
+  document.getElementById('fPemesan').value = '';
+  document.getElementById('fBarang').value = '';
+  document.getElementById('fToko').value = '';
+  document.getElementById('fQty').value = 1;
+  document.getElementById('fHarga').value = '';
+  document.getElementById('fFee').value = settings.defaultFee;
+  document.getElementById('fStatus').value = 'belum';
+  clearErrors();
+  document.getElementById('formPanel').hidden = false;
+}
+
+function openEditForm(id){
+  const item = items.find(function(i){ return i.id === id; });
+  if (!item) return;
+  editingId = id;
+  document.getElementById('formTitle').textContent = 'Edit item';
+  document.getElementById('fTanggal').value = item.tanggal || '';
+  document.getElementById('fPemesan').value = item.namaPemesan || '';
+  document.getElementById('fBarang').value = item.namaBarang || '';
+  document.getElementById('fToko').value = item.lokasiToko || '';
+  document.getElementById('fQty').value = item.qty || 1;
+  document.getElementById('fHarga').value = item.hargaBarang || '';
+  document.getElementById('fFee').value = item.biayaJastip != null ? item.biayaJastip : settings.defaultFee;
+  document.getElementById('fStatus').value = item.status || 'belum';
+  clearErrors();
+  document.getElementById('formPanel').hidden = false;
+}
+
+function closeForm(){
+  document.getElementById('formPanel').hidden = true;
+  editingId = null;
+}
+
+function clearErrors(){
+  ['errTanggal','errPemesan','errBarang','errHarga'].forEach(function(id){
+    document.getElementById(id).classList.remove('show');
+  });
+}
+
+function validateForm(){
+  clearErrors();
+  let ok = true;
+  const tanggal = document.getElementById('fTanggal').value;
+  const pemesan = document.getElementById('fPemesan').value.trim();
+  const barang = document.getElementById('fBarang').value.trim();
+  const status = document.getElementById('fStatus').value;
+  const hargaStr = document.getElementById('fHarga').value;
+
+  if (!tanggal){ document.getElementById('errTanggal').classList.add('show'); ok = false; }
+  if (!pemesan){ document.getElementById('errPemesan').classList.add('show'); ok = false; }
+  if (!barang){ document.getElementById('errBarang').classList.add('show'); ok = false; }
+  if (status !== 'kosong' && hargaStr === ''){
+    document.getElementById('errHarga').classList.add('show'); ok = false;
+  }
+  return ok;
+}
+
+function submitForm(){
+  if (!validateForm()) return;
+  const data = {
+    tanggal: document.getElementById('fTanggal').value,
+    namaPemesan: document.getElementById('fPemesan').value.trim(),
+    namaBarang: document.getElementById('fBarang').value.trim(),
+    lokasiToko: document.getElementById('fToko').value.trim(),
+    qty: Number(document.getElementById('fQty').value) || 1,
+    hargaBarang: Number(document.getElementById('fHarga').value) || 0,
+    biayaJastip: Number(document.getElementById('fFee').value) || 0,
+    status: document.getElementById('fStatus').value
+  };
+  if (editingId){
+    updateItemData(editingId, data);
+  } else {
+    addItemData(data);
+  }
+  closeForm();
+}
+
+// ---- Event wiring -----------------------------------------------------------
+document.getElementById('addBtn').addEventListener('click', openAddForm);
+document.getElementById('cancelFormBtn').addEventListener('click', closeForm);
+document.getElementById('saveFormBtn').addEventListener('click', submitForm);
+
+document.getElementById('filterTabs').addEventListener('click', function(e){
+  const btn = e.target.closest('.tab');
+  if (!btn) return;
+  filterStatus = btn.dataset.filter;
+  document.querySelectorAll('#filterTabs .tab').forEach(function(t){ t.classList.remove('active'); });
+  btn.classList.add('active');
+  renderTable();
+});
+
+document.getElementById('searchInput').addEventListener('input', function(e){
+  searchQuery = e.target.value;
+  renderTable();
+});
+
+document.getElementById('tableBody').addEventListener('click', function(e){
+  const editId = e.target.dataset.edit;
+  const delId = e.target.dataset.delete;
+  if (editId) openEditForm(editId);
+  if (delId){
+    if (confirm('Hapus item ini?')) deleteItemData(delId);
+  }
+});
+
+document.getElementById('tableBody').addEventListener('change', function(e){
+  if (e.target.classList.contains('status-select')){
+    const id = e.target.dataset.id;
+    updateItemData(id, { status: e.target.value });
+  }
+});
+
+document.getElementById('rekapToggle').addEventListener('click', function(){
+  const panel = document.getElementById('rekapPanel');
+  const chevron = document.getElementById('rekapChevron');
+  panel.hidden = !panel.hidden;
+  chevron.classList.toggle('open', !panel.hidden);
+});
+
+document.getElementById('settingsBtn').addEventListener('click', function(){
+  document.getElementById('fDefaultFee').value = settings.defaultFee;
+  document.getElementById('settingsModal').hidden = false;
+  document.getElementById('settingsBackdrop').classList.add('open');
+});
+document.getElementById('closeSettingsBtn').addEventListener('click', function(){
+  document.getElementById('settingsModal').hidden = true;
+  document.getElementById('settingsBackdrop').classList.remove('open');
+});
+document.getElementById('saveSettingsBtn').addEventListener('click', function(){
+  const val = Number(document.getElementById('fDefaultFee').value) || 0;
+  saveSettingsData({ defaultFee: val });
+  document.getElementById('settingsModal').hidden = true;
+  document.getElementById('settingsBackdrop').classList.remove('open');
+});
+
+// ---- Init -------------------------------------------------------------------
+initData();
+</script>
+</body>
+</html>
