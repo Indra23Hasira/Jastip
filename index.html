@@ -10,6 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
 <style>
   :root{
     --bg:#0B0E13;
@@ -152,10 +153,55 @@
     .toolbar-right{justify-content:space-between;}
     .search-input{width:100%;}
   }
+
+  .auth-screen{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;}
+  .auth-card{background:var(--bg-elev);border:0.5px solid var(--border);border-radius:12px;padding:24px;width:100%;max-width:340px;}
+  .auth-card .brand{margin-bottom:8px;}
+  .auth-card .title{margin-bottom:2px;}
+  .auth-card .subtitle{margin-bottom:18px;}
+  .btn-block{width:100%;padding:10px;}
+  .auth-divider{display:flex;align-items:center;gap:10px;margin:16px 0;color:var(--text-faint);font-size:12px;}
+  .auth-divider::before,.auth-divider::after{content:'';flex:1;height:1px;background:var(--border);}
+  .auth-card .field{margin-bottom:10px;}
+  .auth-actions{display:flex;gap:8px;margin-top:6px;}
+  .auth-actions .btn{flex:1;}
+  .auth-message{font-size:12px;margin-top:10px;display:none;}
+  .auth-message.show{display:block;}
+  .auth-forgot{margin-top:10px;text-align:center;}
+
+  .security-block{margin-top:16px;border-top:0.5px solid var(--border);padding-top:16px;}
+  .security-block > label{display:block;font-size:12px;color:var(--text-dim);margin-bottom:6px;}
 </style>
 </head>
 <body>
-<div class="app">
+
+<div id="authScreen" class="auth-screen" hidden>
+  <div class="auth-card">
+    <p class="brand">Jastip // Ledger</p>
+    <h1 class="title">Masuk</h1>
+    <p class="subtitle">Login untuk akses data jastip kamu.</p>
+    <button class="btn btn-block" id="googleLoginBtn" type="button">Masuk dengan Google</button>
+    <div class="auth-divider"><span>atau pakai email</span></div>
+    <div class="field">
+      <label for="authEmail">Email</label>
+      <input type="text" id="authEmail" placeholder="nama@email.com">
+    </div>
+    <div class="field">
+      <label for="authPassword">Password</label>
+      <input type="password" id="authPassword" placeholder="Minimal 6 karakter">
+    </div>
+    <div class="auth-actions">
+      <button class="btn" id="registerBtn" type="button">Daftar akun baru</button>
+      <button class="btn btn-primary" id="loginBtn" type="button">Masuk</button>
+    </div>
+    <div class="auth-forgot">
+      <button class="btn btn-ghost btn-sm" id="forgotPasswordBtn" type="button">Lupa password?</button>
+    </div>
+    <div class="auth-message" id="authMessage"></div>
+  </div>
+</div>
+
+<div class="app" id="appRoot" hidden>
 
   <div class="topbar">
     <div>
@@ -165,6 +211,7 @@
     </div>
     <div class="topbar-actions">
       <span id="demoBadge" class="badge-demo" hidden>Mode demo</span>
+      <button class="btn" id="logoutBtn" hidden>Keluar</button>
       <button class="btn" id="settingsBtn">Pengaturan</button>
       <button class="btn btn-primary" id="addBtn">+ Tambah item</button>
     </div>
@@ -293,6 +340,20 @@
       <label for="fDefaultFee">Biaya jastip default per pcs ($)</label>
       <input type="number" id="fDefaultFee" min="0" step="0.01">
     </div>
+
+    <div class="security-block" id="securityBlock" hidden>
+      <label>Keamanan akun</label>
+      <p class="rekap-sub" id="accountInfo" style="margin:0 0 10px;"></p>
+      <div class="field">
+        <input type="password" id="newPassword1" placeholder="Password baru (min 6 karakter)">
+      </div>
+      <div class="field">
+        <input type="password" id="newPassword2" placeholder="Ulangi password baru">
+      </div>
+      <div class="field-error" id="passwordError"></div>
+      <button class="btn btn-sm" id="setPasswordBtn" type="button">Set password</button>
+    </div>
+
     <div class="modal-actions">
       <button class="btn" id="closeSettingsBtn">Batal</button>
       <button class="btn btn-primary" id="saveSettingsBtn">Simpan</button>
@@ -306,20 +367,26 @@
 // seperti aset-indra / management-trading: satu project Firebase per app).
 // Selama masih "YOUR_...", app jalan di mode demo (data di memori, tidak tersimpan).
 const firebaseConfig = {
-  apiKey: "AIzaSyCUzZ1VYr4yZoVY7SZAVQ6z955Gow7-DKo",
-  authDomain: "pencatatan-belanja-22697.firebaseapp.com",
-  projectId: "pencatatan-belanja-22697",
-  storageBucket: "pencatatan-belanja-22697.firebasestorage.app",
-  messagingSenderId: "379937439047",
-  appId: "1:379937439047:web:6444eebc8e77deb71a2062"
+  apiKey: "AIzaSyCZ5Y9cln6JX3kB4wgQZj7M1zO2sHyNmv8",
+  authDomain: "jastip-9cc2a.firebaseapp.com",
+  projectId: "jastip-9cc2a",
+  storageBucket: "jastip-9cc2a.firebasestorage.app",
+  messagingSenderId: "805417777650",
+  appId: "1:805417777650:web:a1b547576c25dce573936b"
 };
 
 const DEMO_MODE = !firebaseConfig.apiKey || firebaseConfig.apiKey.indexOf('YOUR_') === 0;
 
 let db = null;
+let auth = null;
+let currentUser = null;
+let unsubItems = null;
+let unsubSettings = null;
+
 if (!DEMO_MODE) {
   firebase.initializeApp(firebaseConfig);
   db = firebase.firestore();
+  auth = firebase.auth();
 }
 
 // ---- State -----------------------------------------------------------------
@@ -341,22 +408,50 @@ function seedDemoData(){
   ];
 }
 
-function initData(){
-  if (DEMO_MODE) {
-    document.getElementById('demoBanner').hidden = false;
-    document.getElementById('demoBadge').hidden = false;
-    seedDemoData();
-    render();
-    return;
-  }
-  db.collection('jastip_items').orderBy('tanggal','desc').onSnapshot(function(snap){
+function subscribeFirestore(){
+  unsubItems = db.collection('jastip_items').orderBy('tanggal','desc').onSnapshot(function(snap){
     items = snap.docs.map(function(d){ return Object.assign({id:d.id}, d.data()); });
     render();
   }, function(err){ console.error('Gagal memuat data:', err); });
 
-  db.collection('jastip_settings').doc('default').onSnapshot(function(doc){
+  unsubSettings = db.collection('jastip_settings').doc('default').onSnapshot(function(doc){
     if (doc.exists) settings = Object.assign({}, settings, doc.data());
     render();
+  }, function(err){ console.error('Gagal memuat pengaturan:', err); });
+}
+
+function unsubscribeFirestore(){
+  if (unsubItems) { unsubItems(); unsubItems = null; }
+  if (unsubSettings) { unsubSettings(); unsubSettings = null; }
+  items = [];
+}
+
+function initData(){
+  if (DEMO_MODE) {
+    document.getElementById('demoBanner').hidden = false;
+    document.getElementById('demoBadge').hidden = false;
+    document.getElementById('authScreen').hidden = true;
+    document.getElementById('appRoot').hidden = false;
+    seedDemoData();
+    render();
+    return;
+  }
+
+  auth.onAuthStateChanged(function(user){
+    currentUser = user;
+    if (user){
+      document.getElementById('authScreen').hidden = true;
+      document.getElementById('appRoot').hidden = false;
+      document.getElementById('logoutBtn').hidden = false;
+      document.getElementById('securityBlock').hidden = false;
+      subscribeFirestore();
+      renderAccountSecurity();
+    } else {
+      unsubscribeFirestore();
+      document.getElementById('authScreen').hidden = false;
+      document.getElementById('appRoot').hidden = true;
+      setAuthMessage('', true);
+    }
   });
 }
 
@@ -652,6 +747,112 @@ document.getElementById('saveSettingsBtn').addEventListener('click', function(){
   saveSettingsData({ defaultFee: val });
   document.getElementById('settingsModal').hidden = true;
   document.getElementById('settingsBackdrop').classList.remove('open');
+});
+
+// ---- Auth ---------------------------------------------------------------
+function authErrorMessage(err){
+  const map = {
+    'auth/wrong-password': 'Email atau password salah.',
+    'auth/invalid-credential': 'Email atau password salah.',
+    'auth/user-not-found': 'Akun belum terdaftar. Klik "Daftar akun baru" dulu.',
+    'auth/email-already-in-use': 'Email ini sudah terdaftar. Coba tombol Masuk, atau masuk pakai Google.',
+    'auth/account-exists-with-different-credential': 'Email ini sudah terdaftar lewat Google. Masuk pakai Google dulu, nanti bisa aktifkan password lewat Pengaturan.',
+    'auth/weak-password': 'Password minimal 6 karakter.',
+    'auth/invalid-email': 'Format email tidak valid.',
+    'auth/missing-password': 'Isi password dulu.',
+    'auth/requires-recent-login': 'Demi keamanan, klik Keluar lalu masuk lagi sebelum ganti password.'
+  };
+  if (err.code === 'auth/popup-closed-by-user') return null;
+  return map.hasOwnProperty(err.code) ? map[err.code] : ('Terjadi kesalahan: ' + err.message);
+}
+
+function setAuthMessage(msg, isError){
+  const el = document.getElementById('authMessage');
+  el.textContent = msg || '';
+  el.style.color = isError === false ? 'var(--text-dim)' : 'var(--danger)';
+  el.classList.toggle('show', !!msg);
+}
+
+function renderAccountSecurity(){
+  if (!currentUser) return;
+  const providers = currentUser.providerData.map(function(p){
+    if (p.providerId === 'google.com') return 'Google';
+    if (p.providerId === 'password') return 'Email & password';
+    return p.providerId;
+  });
+  document.getElementById('accountInfo').textContent = (currentUser.email || '') + ' — login aktif: ' + providers.join(', ');
+  const hasPassword = currentUser.providerData.some(function(p){ return p.providerId === 'password'; });
+  document.getElementById('setPasswordBtn').textContent = hasPassword ? 'Ubah password' : 'Aktifkan login dengan password';
+}
+
+document.getElementById('googleLoginBtn').addEventListener('click', function(){
+  const provider = new firebase.auth.GoogleAuthProvider();
+  auth.signInWithPopup(provider).catch(function(err){
+    const msg = authErrorMessage(err);
+    if (msg) setAuthMessage(msg, true);
+  });
+});
+
+document.getElementById('loginBtn').addEventListener('click', function(){
+  const email = document.getElementById('authEmail').value.trim();
+  const pass = document.getElementById('authPassword').value;
+  if (!email || !pass){ setAuthMessage('Isi email dan password.', true); return; }
+  auth.signInWithEmailAndPassword(email, pass).catch(function(err){
+    setAuthMessage(authErrorMessage(err) || err.message, true);
+  });
+});
+
+document.getElementById('registerBtn').addEventListener('click', function(){
+  const email = document.getElementById('authEmail').value.trim();
+  const pass = document.getElementById('authPassword').value;
+  if (!email || !pass){ setAuthMessage('Isi email dan password.', true); return; }
+  if (pass.length < 6){ setAuthMessage('Password minimal 6 karakter.', true); return; }
+  auth.createUserWithEmailAndPassword(email, pass).catch(function(err){
+    setAuthMessage(authErrorMessage(err) || err.message, true);
+  });
+});
+
+document.getElementById('forgotPasswordBtn').addEventListener('click', function(){
+  const email = document.getElementById('authEmail').value.trim();
+  if (!email){ setAuthMessage('Isi email dulu buat kirim link reset password.', true); return; }
+  auth.sendPasswordResetEmail(email).then(function(){
+    setAuthMessage('Link reset password dikirim ke ' + email + ' (cek juga folder spam).', false);
+  }).catch(function(err){
+    setAuthMessage(authErrorMessage(err) || err.message, true);
+  });
+});
+
+document.getElementById('logoutBtn').addEventListener('click', function(){
+  auth.signOut();
+});
+
+function showPasswordError(msg){
+  const el = document.getElementById('passwordError');
+  el.textContent = msg;
+  el.classList.toggle('show', !!msg);
+}
+
+document.getElementById('setPasswordBtn').addEventListener('click', function(){
+  showPasswordError('');
+  const p1 = document.getElementById('newPassword1').value;
+  const p2 = document.getElementById('newPassword2').value;
+  if (p1.length < 6){ showPasswordError('Password minimal 6 karakter.'); return; }
+  if (p1 !== p2){ showPasswordError('Password baru tidak sama dengan ulangannya.'); return; }
+
+  const hasPassword = currentUser.providerData.some(function(p){ return p.providerId === 'password'; });
+  const action = hasPassword
+    ? currentUser.updatePassword(p1)
+    : currentUser.linkWithCredential(firebase.auth.EmailAuthProvider.credential(currentUser.email, p1));
+
+  action.then(function(){
+    document.getElementById('newPassword1').value = '';
+    document.getElementById('newPassword2').value = '';
+    renderAccountSecurity();
+    showPasswordError('');
+    alert('Password tersimpan. Sekarang kamu juga bisa masuk pakai email + password ini, jadi ada cadangan kalau login Google bermasalah.');
+  }).catch(function(err){
+    showPasswordError(authErrorMessage(err) || err.message);
+  });
 });
 
 // ---- Init -------------------------------------------------------------------
