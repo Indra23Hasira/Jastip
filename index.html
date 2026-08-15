@@ -179,6 +179,20 @@
 
   .security-block{margin-top:16px;border-top:0.5px solid var(--border);padding-top:16px;}
   .security-block > label{display:block;font-size:12px;color:var(--text-dim);margin-bottom:6px;}
+
+  .page-tabs{margin-bottom:20px;}
+  select{background:var(--bg-elev);border:0.5px solid var(--border);border-radius:var(--radius);color:var(--text);padding:8px 10px;font-size:13px;font-family:var(--sans);}
+
+  .rekap-group{border-bottom:0.5px solid var(--border-soft);}
+  .rekap-group:last-child{border-bottom:none;}
+  .rekap-row-clickable{cursor:pointer;border-bottom:none;}
+  .rekap-row-clickable:hover{background:rgba(255,255,255,0.02);}
+  .rekap-row-clickable .chevron{display:inline-block;margin-right:4px;font-size:10px;}
+  .rekap-detail{padding:0 16px 14px 34px;}
+  .rekap-item{display:grid;grid-template-columns:1.4fr 1fr auto auto;gap:12px;padding:6px 0;font-size:12px;color:var(--text-dim);align-items:center;border-top:0.5px dashed var(--border-soft);}
+  .rekap-item:first-child{border-top:none;}
+  .rekap-item .status-select{font-size:11px;padding:3px 8px 3px 16px;pointer-events:none;justify-self:start;}
+  .rekap-item .rekap-num{font-size:12px;}
 </style>
 </head>
 <body>
@@ -221,7 +235,6 @@
       <span id="demoBadge" class="badge-demo" hidden>Mode demo</span>
       <button class="btn" id="logoutBtn" hidden>Keluar</button>
       <button class="btn" id="settingsBtn">Pengaturan</button>
-      <button class="btn btn-primary" id="addBtn">+ Tambah item</button>
     </div>
   </div>
 
@@ -229,6 +242,13 @@
     Belum terhubung ke Firebase — data di bawah cuma contoh dan <b>tidak tersimpan</b> saat halaman di-refresh.
     Buka file ini, isi objek <code>firebaseConfig</code> di bagian bawah <code>&lt;script&gt;</code> dengan kredensial project Firebase kamu, lalu deploy ulang untuk mengaktifkan penyimpanan permanen.
   </div>
+
+  <div class="tabs page-tabs" id="pageTabs">
+    <button class="tab active" data-page="dashboard">Dashboard</button>
+    <button class="tab" data-page="list">List item</button>
+  </div>
+
+  <section id="pageDashboard">
 
   <section class="cards">
     <div class="card">
@@ -249,6 +269,18 @@
     </div>
   </section>
 
+  <div class="section-toggle" style="cursor:default;">
+    <h3>Rekap per pemesan</h3>
+  </div>
+  <div class="rekap-panel" id="rekapPanel">
+    <div class="rekap-head"><span>Pemesan</span><span>Belanja</span><span>Fee</span><span>Total</span></div>
+    <div id="rekapBody"></div>
+  </div>
+
+  </section>
+
+  <section id="pageList" hidden>
+
   <div class="toolbar">
     <div class="tabs" id="filterTabs">
       <button class="tab active" data-filter="semua">Semua</button>
@@ -257,7 +289,12 @@
       <button class="tab" data-filter="kosong">Kosong</button>
     </div>
     <div class="toolbar-right">
+      <select id="sortSelect">
+        <option value="tanggal">Urutkan: Tanggal terbaru</option>
+        <option value="pemesan">Urutkan: Nama pemesan</option>
+      </select>
       <input type="search" class="search-input" id="searchInput" placeholder="Cari pemesan atau barang...">
+      <button class="btn btn-primary" id="addBtn">+ Tambah item</button>
     </div>
   </div>
 
@@ -330,14 +367,7 @@
     </table>
   </div>
 
-  <div class="section-toggle" id="rekapToggle">
-    <span class="chevron" id="rekapChevron">&#9656;</span>
-    <h3>Rekap per pemesan</h3>
-  </div>
-  <div class="rekap-panel" id="rekapPanel" hidden>
-    <div class="rekap-head"><span>Pemesan</span><span>Belanja</span><span>Fee</span><span>Total</span></div>
-    <div id="rekapBody"></div>
-  </div>
+  </section>
 
 </div>
 
@@ -406,7 +436,10 @@ let items = [];
 let settings = { defaultFee: 5 };
 let filterStatus = 'semua';
 let searchQuery = '';
+let sortBy = 'tanggal';
 let editingId = null;
+let currentPage = 'dashboard';
+let expandedPemesan = {};
 
 const STATUS_LABEL = { belum: 'Belum dibeli', sudah: 'Sudah dibeli', kosong: 'Kosong' };
 
@@ -525,7 +558,7 @@ function itemFee(item){
 
 // ---- Render -------------------------------------------------------------
 function getFilteredItems(){
-  return items.filter(function(item){
+  const filtered = items.filter(function(item){
     if (filterStatus !== 'semua' && item.status !== filterStatus) return false;
     if (searchQuery){
       const q = searchQuery.toLowerCase();
@@ -534,6 +567,13 @@ function getFilteredItems(){
     }
     return true;
   });
+  if (sortBy === 'pemesan'){
+    filtered.sort(function(a, b){
+      return (a.namaPemesan || '').localeCompare(b.namaPemesan || '') ||
+        (b.tanggal || '').localeCompare(a.tanggal || '');
+    });
+  }
+  return filtered;
 }
 
 function render(){
@@ -592,10 +632,11 @@ function renderRekap(){
   const groups = {};
   items.forEach(function(item){
     const name = item.namaPemesan || '(tanpa nama)';
-    if (!groups[name]) groups[name] = { belanja:0, fee:0, count:0 };
+    if (!groups[name]) groups[name] = { belanja:0, fee:0, count:0, items:[] };
     groups[name].belanja += itemBelanja(item);
     groups[name].fee += itemFee(item);
     groups[name].count += 1;
+    groups[name].items.push(item);
   });
   const names = Object.keys(groups).sort(function(a,b){
     return (groups[b].belanja + groups[b].fee) - (groups[a].belanja + groups[a].fee);
@@ -607,11 +648,26 @@ function renderRekap(){
   }
   rekapBody.innerHTML = names.map(function(name){
     const g = groups[name];
-    return '<div class="rekap-row">' +
-      '<div><div class="rekap-name">' + escapeHtml(name) + '</div><div class="rekap-sub">' + g.count + ' item</div></div>' +
-      '<div class="rekap-num">' + fmtMoney(g.belanja) + '</div>' +
-      '<div class="rekap-num">' + fmtMoney(g.fee) + '</div>' +
-      '<div class="rekap-num total">' + fmtMoney(g.belanja + g.fee) + '</div>' +
+    const isOpen = !!expandedPemesan[name];
+    const detail = g.items.map(function(item){
+      const hasPrice = item.status !== 'kosong' && Number(item.hargaBarang) > 0;
+      return '<div class="rekap-item">' +
+        '<span>' + escapeHtml(item.namaBarang || '-') + '</span>' +
+        '<span class="muted">' + escapeHtml(item.lokasiToko || 'Belum ditentukan') + '</span>' +
+        '<span class="status-select status-' + item.status + '">' + STATUS_LABEL[item.status] + '</span>' +
+        '<span class="rekap-num">' + (hasPrice ? fmtMoney(itemTotal(item)) : '-') + '</span>' +
+      '</div>';
+    }).join('');
+    return '<div class="rekap-group">' +
+      '<div class="rekap-row rekap-row-clickable" data-toggle-pemesan="' + escapeHtml(name) + '">' +
+        '<div><span class="chevron' + (isOpen ? ' open' : '') + '">&#9656;</span>' +
+          '<span class="rekap-name">' + escapeHtml(name) + '</span>' +
+          '<div class="rekap-sub">' + g.count + ' item</div></div>' +
+        '<div class="rekap-num">' + fmtMoney(g.belanja) + '</div>' +
+        '<div class="rekap-num">' + fmtMoney(g.fee) + '</div>' +
+        '<div class="rekap-num total">' + fmtMoney(g.belanja + g.fee) + '</div>' +
+      '</div>' +
+      (isOpen ? '<div class="rekap-detail">' + detail + '</div>' : '') +
     '</div>';
   }).join('');
 }
@@ -748,11 +804,28 @@ document.getElementById('tableBody').addEventListener('change', function(e){
   }
 });
 
-document.getElementById('rekapToggle').addEventListener('click', function(){
-  const panel = document.getElementById('rekapPanel');
-  const chevron = document.getElementById('rekapChevron');
-  panel.hidden = !panel.hidden;
-  chevron.classList.toggle('open', !panel.hidden);
+document.getElementById('pageTabs').addEventListener('click', function(e){
+  const btn = e.target.closest('.tab');
+  if (!btn) return;
+  currentPage = btn.dataset.page;
+  document.getElementById('pageDashboard').hidden = currentPage !== 'dashboard';
+  document.getElementById('pageList').hidden = currentPage !== 'list';
+  document.querySelectorAll('#pageTabs .tab').forEach(function(t){
+    t.classList.toggle('active', t.dataset.page === currentPage);
+  });
+});
+
+document.getElementById('rekapBody').addEventListener('click', function(e){
+  const row = e.target.closest('[data-toggle-pemesan]');
+  if (!row) return;
+  const name = row.dataset.togglePemesan;
+  expandedPemesan[name] = !expandedPemesan[name];
+  renderRekap();
+});
+
+document.getElementById('sortSelect').addEventListener('change', function(e){
+  sortBy = e.target.value;
+  renderTable();
 });
 
 document.getElementById('settingsBtn').addEventListener('click', function(){
