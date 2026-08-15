@@ -281,7 +281,7 @@
       </div>
       <div class="field">
         <label for="fToko">Toko / lokasi</label>
-        <input type="text" id="fToko" placeholder="Toko A, Bandung">
+        <input type="text" id="fToko" placeholder="Opsional, isi kalau sudah tahu">
       </div>
       <div class="field">
         <label for="fQty">Qty</label>
@@ -289,8 +289,8 @@
       </div>
       <div class="field">
         <label for="fHarga">Harga barang ($)</label>
-        <input type="number" id="fHarga" min="0" step="0.01" placeholder="0.00">
-        <div class="field-error" id="errHarga">Isi harga (boleh 0 kalau status kosong).</div>
+        <input type="number" id="fHarga" min="0" step="0.01" placeholder="Boleh kosong, isi nanti">
+        <div class="field-error" id="errHarga">Isi harga barang (wajib kalau status sudah dibeli).</div>
       </div>
       <div class="field">
         <label for="fFee">Biaya jastip / pcs ($)</label>
@@ -564,14 +564,15 @@ function renderTable(){
   }
   tbody.innerHTML = list.map(function(item){
     const total = itemTotal(item);
+    const hasPrice = item.status !== 'kosong' && Number(item.hargaBarang) > 0;
     return '<tr>' +
       '<td class="muted">' + escapeHtml(item.tanggal || '-') + '</td>' +
       '<td>' + escapeHtml(item.namaPemesan || '-') + '</td>' +
       '<td>' + escapeHtml(item.namaBarang || '-') + '</td>' +
-      '<td class="muted">' + escapeHtml(item.lokasiToko || '-') + '</td>' +
-      '<td class="num">' + (item.status === 'kosong' ? '-' : fmtMoney(Number(item.hargaBarang)||0)) + '</td>' +
+      '<td class="muted">' + escapeHtml(item.lokasiToko || 'Belum ditentukan') + '</td>' +
+      '<td class="num">' + (hasPrice ? fmtMoney(Number(item.hargaBarang)||0) : '-') + '</td>' +
       '<td class="num muted">' + (item.status === 'kosong' ? '-' : fmtMoney(Number(item.biayaJastip)||0)) + '</td>' +
-      '<td class="num">' + (item.status === 'kosong' ? '-' : fmtMoney(total)) + '</td>' +
+      '<td class="num">' + (hasPrice ? fmtMoney(total) : '-') + '</td>' +
       '<td>' +
         '<select class="status-select status-' + item.status + '" data-id="' + item.id + '">' +
           Object.keys(STATUS_LABEL).map(function(key){
@@ -677,7 +678,7 @@ function validateForm(){
   if (!tanggal){ document.getElementById('errTanggal').classList.add('show'); ok = false; }
   if (!pemesan){ document.getElementById('errPemesan').classList.add('show'); ok = false; }
   if (!barang){ document.getElementById('errBarang').classList.add('show'); ok = false; }
-  if (status !== 'kosong' && hargaStr === ''){
+  if (status === 'sudah' && hargaStr === ''){
     document.getElementById('errHarga').classList.add('show'); ok = false;
   }
   return ok;
@@ -734,7 +735,16 @@ document.getElementById('tableBody').addEventListener('click', function(e){
 document.getElementById('tableBody').addEventListener('change', function(e){
   if (e.target.classList.contains('status-select')){
     const id = e.target.dataset.id;
-    updateItemData(id, { status: e.target.value });
+    const item = items.find(function(i){ return i.id === id; });
+    const newStatus = e.target.value;
+    if (newStatus === 'sudah' && (!item || !(Number(item.hargaBarang) > 0))){
+      e.target.value = item ? item.status : 'belum';
+      openEditForm(id);
+      document.getElementById('fStatus').value = 'sudah';
+      document.getElementById('fHarga').focus();
+      return;
+    }
+    updateItemData(id, { status: newStatus });
   }
 });
 
