@@ -201,6 +201,16 @@
   .category-add-row{display:flex;gap:8px;}
   .category-add-row input{flex:1;}
   .category-tag{display:inline-block;font-size:11px;color:var(--text-dim);background:var(--bg-elev-2);border:0.5px solid var(--border);border-radius:6px;padding:2px 7px;}
+
+  .pay-badge{display:inline-flex;align-items:center;font-size:11px;font-weight:500;border-radius:999px;padding:3px 10px 3px 18px;position:relative;background-repeat:no-repeat;background-position:8px center;background-size:6px 6px;}
+  .pay-belum{background-color:var(--danger-dim);color:var(--danger);background-image:radial-gradient(circle,var(--danger) 100%,transparent 100%);}
+  .pay-sebagian{background-color:var(--warn-dim);color:var(--warn);background-image:radial-gradient(circle,var(--warn) 100%,transparent 100%);}
+  .pay-lunas{background-color:var(--accent-dim);color:var(--accent);background-image:radial-gradient(circle,var(--accent) 100%,transparent 100%);}
+  .rekap-payment{margin-top:10px;padding-top:10px;border-top:0.5px solid var(--border-soft);}
+  .rekap-payment-row{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap;}
+  .rekap-payment-form{display:flex;gap:8px;flex-wrap:wrap;}
+  .rekap-payment-form input[type=number]{width:150px;}
+  .rekap-payment-form input[type=text]{flex:1;min-width:200px;}
 </style>
 </head>
 <body>
@@ -450,6 +460,7 @@ let auth = null;
 let currentUser = null;
 let unsubItems = null;
 let unsubSettings = null;
+let unsubPayments = null;
 
 if (!DEMO_MODE) {
   firebase.initializeApp(firebaseConfig);
@@ -463,6 +474,7 @@ if (!DEMO_MODE) {
 
 // ---- State -----------------------------------------------------------------
 let items = [];
+let payments = {};
 let settings = { defaultFee: 5, categories: ['Fashion & Lifestyle', 'Food (pcs)', 'Food (paket)'] };
 let filterStatus = 'semua';
 let searchQuery = '';
@@ -494,12 +506,20 @@ function subscribeFirestore(){
     if (doc.exists) settings = Object.assign({}, settings, doc.data());
     render();
   }, function(err){ console.error('Gagal memuat pengaturan:', err); });
+
+  unsubPayments = db.collection('jastip_payments').onSnapshot(function(snap){
+    payments = {};
+    snap.forEach(function(doc){ payments[doc.id] = doc.data(); });
+    render();
+  }, function(err){ console.error('Gagal memuat data pembayaran:', err); });
 }
 
 function unsubscribeFirestore(){
   if (unsubItems) { unsubItems(); unsubItems = null; }
   if (unsubSettings) { unsubSettings(); unsubSettings = null; }
+  if (unsubPayments) { unsubPayments(); unsubPayments = null; }
   items = [];
+  payments = {};
 }
 
 function initData(){
@@ -563,6 +583,14 @@ function saveSettingsData(newSettings){
   settings = Object.assign({}, settings, newSettings);
   if (!DEMO_MODE){
     db.collection('jastip_settings').doc('default').set(settings, {merge:true});
+  }
+  render();
+}
+
+function savePaymentData(name, data){
+  payments[name] = Object.assign({}, payments[name], data);
+  if (!DEMO_MODE){
+    db.collection('jastip_payments').doc(name).set(payments[name], { merge: true });
   }
   render();
 }
@@ -661,6 +689,21 @@ function renderTable(){
   }).join('');
 }
 
+function paymentInfo(name, total){
+  const p = payments[name] || {};
+  const paid = Number(p.jumlahDibayar) || 0;
+  const catatan = p.catatan || '';
+  let status = 'belum';
+  if (total > 0){
+    if (paid >= total) status = 'lunas';
+    else if (paid > 0) status = 'sebagian';
+  } else if (paid > 0){
+    status = 'lunas';
+  }
+  const label = { belum: 'Belum bayar', sebagian: 'Bayar sebagian', lunas: 'Lunas' }[status];
+  return { paid: paid, catatan: catatan, status: status, label: label, sisa: Math.max(0, total - paid) };
+}
+
 function renderRekap(){
   const groups = {};
   items.forEach(function(item){
@@ -681,8 +724,10 @@ function renderRekap(){
   }
   rekapBody.innerHTML = names.map(function(name){
     const g = groups[name];
+    const total = g.belanja + g.fee;
+    const pay = paymentInfo(name, total);
     const isOpen = !!expandedPemesan[name];
-    const detail = g.items.map(function(item){
+    const itemsDetail = g.items.map(function(item){
       const hasPrice = item.status !== 'kosong' && Number(item.hargaBarang) > 0;
       return '<div class="rekap-item">' +
         '<span>' + (item.kategori ? '<span class="category-tag">' + escapeHtml(item.kategori) + '</span> ' : '') + escapeHtml(item.namaBarang || '-') + '</span>' +
@@ -691,16 +736,29 @@ function renderRekap(){
         '<span class="rekap-num">' + (hasPrice ? fmtMoney(itemTotal(item)) : '-') + '</span>' +
       '</div>';
     }).join('');
+    const paymentBlock =
+      '<div class="rekap-payment">' +
+        '<div class="rekap-payment-row">' +
+          '<span class="pay-badge pay-' + pay.status + '">' + pay.label + '</span>' +
+          '<span class="rekap-sub">Dibayar ' + fmtMoney(pay.paid) + ' dari ' + fmtMoney(total) + ' — sisa ' + fmtMoney(pay.sisa) + '</span>' +
+        '</div>' +
+        '<div class="rekap-payment-form">' +
+          '<input type="number" class="pay-jumlah-input" min="0" step="0.01" placeholder="Jumlah dibayar ($)" value="' + (pay.paid || '') + '">' +
+          '<input type="text" class="pay-catatan-input" placeholder="Keterangan, misal: bayar sebagian cash sebagian transfer" value="' + escapeHtml(pay.catatan) + '">' +
+          '<button class="btn btn-sm" data-pay-save="' + escapeHtml(name) + '" type="button">Simpan pembayaran</button>' +
+        '</div>' +
+      '</div>';
     return '<div class="rekap-group">' +
       '<div class="rekap-row rekap-row-clickable" data-toggle-pemesan="' + escapeHtml(name) + '">' +
         '<div><span class="chevron' + (isOpen ? ' open' : '') + '">&#9656;</span>' +
-          '<span class="rekap-name">' + escapeHtml(name) + '</span>' +
+          '<span class="rekap-name">' + escapeHtml(name) + '</span> ' +
+          '<span class="pay-badge pay-' + pay.status + '">' + pay.label + '</span>' +
           '<div class="rekap-sub">' + g.count + ' item</div></div>' +
         '<div class="rekap-num">' + fmtMoney(g.belanja) + '</div>' +
         '<div class="rekap-num">' + fmtMoney(g.fee) + '</div>' +
-        '<div class="rekap-num total">' + fmtMoney(g.belanja + g.fee) + '</div>' +
+        '<div class="rekap-num total">' + fmtMoney(total) + '</div>' +
       '</div>' +
-      (isOpen ? '<div class="rekap-detail">' + detail + '</div>' : '') +
+      (isOpen ? '<div class="rekap-detail">' + itemsDetail + paymentBlock + '</div>' : '') +
     '</div>';
   }).join('');
 }
@@ -911,6 +969,15 @@ document.getElementById('pageTabs').addEventListener('click', function(e){
 });
 
 document.getElementById('rekapBody').addEventListener('click', function(e){
+  const saveBtn = e.target.closest('[data-pay-save]');
+  if (saveBtn){
+    const name = saveBtn.dataset.paySave;
+    const group = saveBtn.closest('.rekap-group');
+    const jumlah = Number(group.querySelector('.pay-jumlah-input').value) || 0;
+    const catatan = group.querySelector('.pay-catatan-input').value.trim();
+    savePaymentData(name, { jumlahDibayar: jumlah, catatan: catatan });
+    return;
+  }
   const row = e.target.closest('[data-toggle-pemesan]');
   if (!row) return;
   const name = row.dataset.togglePemesan;
